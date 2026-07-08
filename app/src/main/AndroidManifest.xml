@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Read the existing SMS inbox once on first launch (the "backfill" scan). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Get notified in real time whenever a new SMS arrives. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
+    <!-- This app makes NO network calls, so we deliberately do NOT request INTERNET.
+         Android will not even let this app talk to the network without that permission,
+         which is a nice hard guarantee of "fully offline" enforced by the OS itself. -->
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SpendCheck">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.SpendCheck">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          SmsReceiver: a BroadcastReceiver, NOT a background service.
+          Android itself wakes this up only when an SMS_RECEIVED broadcast fires -
+          there is no polling and no persistent process running. This is exactly the
+          "idle unless something happens" behavior we want.
+        -->
+        <receiver
+            android:name=".sms.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="500">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
