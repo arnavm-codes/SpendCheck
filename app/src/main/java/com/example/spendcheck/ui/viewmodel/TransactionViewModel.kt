@@ -69,4 +69,16 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
     }
 
     suspend fun getTransactionById(id: Long): Transaction? = repository.getTransactionById(id)
+
+    /**
+     * Wipes every stored transaction (SMS-parsed and manually-entered alike). [transactions]
+     * is backed by a Room Flow, so the list/charts screens pick up the now-empty state on
+     * their own - no manual refresh call needed. User settings (theme, etc.) live in
+     * AppPreferences/SharedPreferences, which this never touches.
+     */
+    fun deleteAllTransactions() {
+        viewModelScope.launch {
+            repository.deleteAllTransactions()
+        }
+    }
 }

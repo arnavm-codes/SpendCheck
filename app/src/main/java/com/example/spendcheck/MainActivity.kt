@@ -10,11 +10,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spendcheck.data.AppDatabase
 import com.example.spendcheck.data.TransactionRepository
@@ -22,6 +25,7 @@ import com.example.spendcheck.settings.AppPreferences
 import com.example.spendcheck.settings.ThemeMode
 import com.example.spendcheck.sms.SmsBackfillScanner
 import com.example.spendcheck.ui.nav.SpendCheckNavGraph
+import com.example.spendcheck.ui.screens.LoadingScreen
 import com.example.spendcheck.ui.screens.PermissionRationaleDialog
 import com.example.spendcheck.ui.theme.SpendCheckTheme
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
@@ -74,12 +78,28 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
+            // enableEdgeToEdge() alone only reacts to the system theme - since this app lets
+            // the user override the theme independently of the system setting, we also need
+            // to explicitly set the status/nav bar icon color to match whichever theme is
+            // actually active, otherwise light-theme users get white-on-white icons.
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !useDarkTheme
+                controller.isAppearanceLightNavigationBars = !useDarkTheme
+            }
+
             SpendCheckTheme(darkTheme = useDarkTheme) {
                 val viewModel: TransactionViewModel = viewModel(
                     factory = TransactionViewModelFactory(repository)
                 )
 
                 var showRationale by remember { mutableStateOf(!hasSmsPermissions() && !preferences.hasRunInitialBackfill) }
+                // True only while the one-time SMS backfill scan is actually running, so we
+                // can block the UI behind LoadingScreen for that (normally sub-second, but
+                // can take longer on a device with a large SMS inbox) instead of showing an
+                // empty transaction list that then jumps once the scan finishes.
+                var isBackfilling by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScopeCompat()
 
                 // Wire the permission-request callback so it can be triggered from Compose.
@@ -87,8 +107,13 @@ class MainActivity : ComponentActivity() {
                     permissionResultState = { granted ->
                         if (granted) {
                             coroutineScope.launch {
-                                SmsBackfillScanner.scanAndImport(applicationContext, repository)
-                                preferences.hasRunInitialBackfill = true
+                                isBackfilling = true
+                                try {
+                                    SmsBackfillScanner.scanAndImport(applicationContext, repository, installTimeMillis())
+                                } finally {
+                                    preferences.hasRunInitialBackfill = true
+                                    isBackfilling = false
+                                }
                             }
                         } else {
                             // Even if denied, don't ask again automatically - mark backfill
@@ -101,8 +126,13 @@ class MainActivity : ComponentActivity() {
                     // If permissions were already granted in a previous session but the
                     // backfill somehow never ran, run it now.
                     if (hasSmsPermissions() && !preferences.hasRunInitialBackfill) {
-                        SmsBackfillScanner.scanAndImport(applicationContext, repository)
-                        preferences.hasRunInitialBackfill = true
+                        isBackfilling = true
+                        try {
+                            SmsBackfillScanner.scanAndImport(applicationContext, repository, installTimeMillis())
+                        } finally {
+                            preferences.hasRunInitialBackfill = true
+                            isBackfilling = false
+                        }
                     }
                 }
 
@@ -121,11 +151,15 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                SpendCheckNavGraph(
-                    viewModel = viewModel,
-                    preferences = preferences,
-                    onThemeChanged = { newMode -> themeMode = newMode }
-                )
+                if (isBackfilling) {
+                    LoadingScreen()
+                } else {
+                    SpendCheckNavGraph(
+                        viewModel = viewModel,
+                        preferences = preferences,
+                        onThemeChanged = { newMode -> themeMode = newMode }
+                    )
+                }
             }
         }
     }
@@ -135,6 +169,11 @@ class MainActivity : ComponentActivity() {
         val read = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
         return receive == PackageManager.PERMISSION_GRANTED && read == PackageManager.PERMISSION_GRANTED
     }
+
+    /** The device-recorded time this app was installed - the lower bound for SMS backfill. */
+    @Suppress("DEPRECATION")
+    private fun installTimeMillis(): Long =
+        packageManager.getPackageInfo(packageName, 0).firstInstallTime
 }
 
 /**

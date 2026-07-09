@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,10 +121,11 @@ fun ChartsScreen(viewModel: TransactionViewModel, onBack: () -> Unit) {
                 Text("Expense Breakdown by Category", style = MaterialTheme.typography.titleMedium)
                 Spacer()
                 CategoryBreakdown(transactions)
-                Spacer()
-                Text("Top Senders / Merchants (expenses)", style = MaterialTheme.typography.titleMedium)
-                Spacer()
-                TopCounterpartiesList(transactions)
+                // Top Senders/Merchants section - temporarily disabled, not ready to ship yet.
+                // Spacer()
+                // Text("Top Senders / Merchants (expenses)", style = MaterialTheme.typography.titleMedium)
+                // Spacer()
+                // TopCounterpartiesList(transactions)
             }
         }
     }
@@ -498,8 +500,11 @@ private fun CategoryBreakdown(transactions: List<Transaction>) {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(220.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Scale the donut with the available width (clamped to a sensible range) so it
+            // neither overflows narrow phones nor looks tiny on large-screen devices/tablets.
+            val chartSize = (maxWidth * 0.55f).coerceIn(160.dp, 260.dp)
+            Canvas(modifier = Modifier.size(chartSize)) {
                 val strokeWidth = size.minDimension * 0.28f
                 val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                 val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)

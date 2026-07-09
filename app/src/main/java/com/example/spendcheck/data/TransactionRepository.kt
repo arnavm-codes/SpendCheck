@@ -26,6 +26,8 @@ class TransactionRepository(private val dao: TransactionDao) {
 
     suspend fun delete(transaction: Transaction) = dao.delete(transaction)
 
+    suspend fun deleteAllTransactions() = dao.deleteAll()
+
     /**
      * Inserts a transaction parsed from an SMS, but only if we haven't already stored an
      * identical one (same raw SMS text + same timestamp). This protects against duplicate
