@@ -109,6 +109,7 @@ fun SpendCheckNavGraph(
 
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
+                        viewModel = viewModel,
                         preferences = preferences,
                         onThemeChanged = onThemeChanged,
                         onBack = { navController.popBackStack() }

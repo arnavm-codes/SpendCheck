@@ -21,13 +21,18 @@ import kotlinx.coroutines.withContext
 object SmsBackfillScanner {
 
     /**
-     * Reads every message from the SMS inbox, runs each through [SmsParser], and inserts
-     * any recognized transactions into the database via [repository].
+     * Reads every message from the SMS inbox dated on or after [sinceMillis], runs each
+     * through [SmsParser], and inserts any recognized transactions into the database via
+     * [repository].
+     *
+     * [sinceMillis] is normally the app's install time (see MainActivity) - we deliberately
+     * don't import messages from before the app existed on the device, since those are
+     * outside the window the user is tracking.
      *
      * Runs on Dispatchers.IO since it involves a ContentResolver query and DB writes -
      * callers should invoke this from a coroutine (it will not block the calling thread).
      */
-    suspend fun scanAndImport(context: Context, repository: TransactionRepository): Int =
+    suspend fun scanAndImport(context: Context, repository: TransactionRepository, sinceMillis: Long): Int =
         withContext(Dispatchers.IO) {
             val projection = arrayOf(
                 Telephony.Sms._ID,
@@ -40,8 +45,8 @@ object SmsBackfillScanner {
             context.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 projection,
-                null,
-                null,
+                "${Telephony.Sms.DATE} >= ?",
+                arrayOf(sinceMillis.toString()),
                 // Oldest first, so if two identical-looking messages exist the first one
                 // in wins as the "canonical" one and later duplicates get skipped.
                 "${Telephony.Sms.DATE} ASC"

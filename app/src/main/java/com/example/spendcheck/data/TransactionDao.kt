@@ -50,4 +50,9 @@ interface TransactionDao {
 
     @Delete
     suspend fun delete(transaction: Transaction)
+
+    // Used by the "Delete records" action in Settings to wipe all gathered/entered
+    // transaction data while leaving SharedPreferences-backed user settings untouched.
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
 }

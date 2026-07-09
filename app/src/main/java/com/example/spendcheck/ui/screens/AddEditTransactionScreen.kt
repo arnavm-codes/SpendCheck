@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.spendcheck.data.Transaction
 import com.example.spendcheck.data.TransactionType
@@ -129,13 +133,28 @@ fun AddEditTransactionScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        // The number pad used fixed-size (72dp) keys, which on smaller phones pushed the
+        // pad below the screen edge and forced the whole page to scroll. BoxWithConstraints
+        // lets us see how much height is actually available and shrink the keys (down to a
+        // still-tappable minimum) to fit it, so the pad always stays fully on-screen without
+        // the page needing to scroll for it.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
         ) {
+            val keySize = (maxHeight.value / 11.5f).dp.coerceIn(52.dp, 72.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
             Spacer(Modifier.height(8.dp))
 
             TransactionTypeSelector(
@@ -213,49 +232,53 @@ fun AddEditTransactionScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(Modifier.height(24.dp))
+                } // end scrollable form fields
 
-            NumberPad(
-                onDigit = { digit ->
-                    // Cap at 9 digits (~999,999,999) so the display never overflows the row.
-                    if (amountDigits.length < 9) {
-                        amountDigits = if (amountDigits == "0" || amountDigits.isEmpty()) {
-                            digit.toString()
-                        } else {
-                            amountDigits + digit
+                Spacer(Modifier.height(12.dp))
+
+                NumberPad(
+                    keySize = keySize,
+                    onDigit = { digit ->
+                        // Cap at 9 digits (~999,999,999) so the display never overflows the row.
+                        if (amountDigits.length < 9) {
+                            amountDigits = if (amountDigits == "0" || amountDigits.isEmpty()) {
+                                digit.toString()
+                            } else {
+                                amountDigits + digit
+                            }
                         }
-                    }
-                },
-                onBackspace = { amountDigits = amountDigits.dropLast(1) },
-                onConfirm = {
-                    val finalAmount = amount ?: return@NumberPad
-                    if (isEditing && existingTransaction != null) {
-                        viewModel.updateTransaction(
-                            existingTransaction!!.copy(
+                    },
+                    onBackspace = { amountDigits = amountDigits.dropLast(1) },
+                    onConfirm = {
+                        val finalAmount = amount ?: return@NumberPad
+                        if (isEditing && existingTransaction != null) {
+                            viewModel.updateTransaction(
+                                existingTransaction!!.copy(
+                                    amount = finalAmount,
+                                    type = type,
+                                    counterparty = counterparty.ifBlank { "Unknown" },
+                                    category = category.ifBlank { null },
+                                    note = note.ifBlank { null },
+                                    timestampMillis = timestampMillis
+                                )
+                            )
+                        } else {
+                            viewModel.addTransaction(
                                 amount = finalAmount,
                                 type = type,
                                 counterparty = counterparty.ifBlank { "Unknown" },
                                 category = category.ifBlank { null },
-                                note = note.ifBlank { null },
-                                timestampMillis = timestampMillis
+                                timestampMillis = timestampMillis,
+                                note = note.ifBlank { null }
                             )
-                        )
-                    } else {
-                        viewModel.addTransaction(
-                            amount = finalAmount,
-                            type = type,
-                            counterparty = counterparty.ifBlank { "Unknown" },
-                            category = category.ifBlank { null },
-                            timestampMillis = timestampMillis,
-                            note = note.ifBlank { null }
-                        )
-                    }
-                    onDone()
-                },
-                confirmEnabled = amount != null && amount > 0
-            )
+                        }
+                        onDone()
+                    },
+                    confirmEnabled = amount != null && amount > 0
+                )
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -269,18 +292,46 @@ private fun formatAmountDigits(digits: String): String {
 @Composable
 private fun TransactionTypeSelector(selected: TransactionType, onSelect: (TransactionType) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val expenseSelected = selected == TransactionType.DEBIT
-        OutlinedButton(
+        TypeToggleButton(
+            label = "Spent",
+            selected = selected == TransactionType.DEBIT,
             onClick = { onSelect(TransactionType.DEBIT) },
             modifier = Modifier.weight(1f)
-        ) {
-            Text(if (expenseSelected) "● Expense (Spent)" else "Expense (Spent)")
-        }
-        OutlinedButton(
+        )
+        TypeToggleButton(
+            label = "Received",
+            selected = selected == TransactionType.CREDIT,
             onClick = { onSelect(TransactionType.CREDIT) },
             modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * One button in [TransactionTypeSelector]. Both buttons keep the same fixed height/shape
+ * whether selected or not - only the fill (orange when selected) changes - so choosing a
+ * type never reflows or resizes the row, unlike the old bullet-prefixed label that changed
+ * each button's rendered width depending on which one was selected.
+ */
+@Composable
+private fun TypeToggleButton(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (selected) {
+        Button(
+            onClick = onClick,
+            modifier = modifier.height(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) {
-            Text(if (!expenseSelected) "● Earning (Received)" else "Earning (Received)")
+            Text(label)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier.height(48.dp)
+        ) {
+            Text(label)
         }
     }
 }
@@ -341,9 +392,16 @@ private fun CategoryPicker(category: String, options: List<String>, onCategorySe
     }
 }
 
-/** A large, thumb-friendly on-screen number pad: digits 1-9/0, backspace, and confirm. */
+/**
+ * A large, thumb-friendly on-screen number pad: digits 1-9/0, backspace, and confirm.
+ *
+ * [keySize] is computed by the caller from the available screen height (see
+ * [AddEditTransactionScreen]) so the pad shrinks gracefully on smaller phones instead of
+ * overflowing off the bottom of the screen.
+ */
 @Composable
 private fun NumberPad(
+    keySize: Dp,
     onDigit: (Char) -> Unit,
     onBackspace: () -> Unit,
     onConfirm: () -> Unit,
@@ -359,7 +417,7 @@ private fun NumberPad(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 row.forEach { digit ->
-                    DigitKey(label = digit.toString(), onClick = { onDigit(digit) })
+                    DigitKey(label = digit.toString(), size = keySize, onClick = { onDigit(digit) })
                 }
             }
         }
@@ -368,20 +426,20 @@ private fun NumberPad(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconKey(onClick = onBackspace) {
+            IconKey(size = keySize, onClick = onBackspace) {
                 Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace")
             }
-            DigitKey(label = "0", onClick = { onDigit('0') })
-            ConfirmKey(enabled = confirmEnabled, onClick = onConfirm)
+            DigitKey(label = "0", size = keySize, onClick = { onDigit('0') })
+            ConfirmKey(enabled = confirmEnabled, size = keySize, onClick = onConfirm)
         }
     }
 }
 
 @Composable
-private fun DigitKey(label: String, onClick: () -> Unit) {
+private fun DigitKey(label: String, size: Dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size(size)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -391,10 +449,10 @@ private fun DigitKey(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun IconKey(onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun IconKey(size: Dp, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size(size)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -404,7 +462,7 @@ private fun IconKey(onClick: () -> Unit, icon: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ConfirmKey(enabled: Boolean, onClick: () -> Unit) {
+private fun ConfirmKey(enabled: Boolean, size: Dp, onClick: () -> Unit) {
     val backgroundColor = if (enabled) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -414,7 +472,7 @@ private fun ConfirmKey(enabled: Boolean, onClick: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size(size)
             .clip(CircleShape)
             .background(backgroundColor)
             .clickable(enabled = enabled, onClick = onClick),
