@@ -32,16 +32,41 @@ private val LocalIsDarkTheme = compositionLocalOf { false }
 
 /**
  * Semantic colors that don't come from Material's color scheme - specifically the
- * green/red used to color-code credit vs debit transactions everywhere in the app.
+ * green/red used to color-code earning vs expense transactions everywhere in the app.
  * Exposed as a small object (rather than hardcoding hex values in every screen) so the
  * exact shade can be tuned once, here, for both light and dark mode.
  */
 object TransactionColors {
-    val credit: Color
+    val earning: Color
         @Composable get() = if (LocalIsDarkTheme.current) CreditGreenDark else CreditGreenLight
 
-    val debit: Color
+    val expense: Color
         @Composable get() = if (LocalIsDarkTheme.current) DebitRedDark else DebitRedLight
+}
+
+/**
+ * Fixed-order categorical palette used to color-code transaction categories in the
+ * charts screen's donut chart. Always index into [slots] by position (never by hashing
+ * a category name) - the order itself is what keeps adjacent slices distinguishable for
+ * colorblind users. [other] is reserved for the "everything past the top slots" bucket.
+ */
+object CategoryColors {
+    val slots: List<Color>
+        @Composable get() {
+            val dark = LocalIsDarkTheme.current
+            return listOf(
+                if (dark) CategoryBlueDark else CategoryBlueLight,
+                if (dark) CategoryAquaDark else CategoryAquaLight,
+                if (dark) CategoryYellowDark else CategoryYellowLight,
+                if (dark) CategoryGreenDark else CategoryGreenLight,
+                if (dark) CategoryVioletDark else CategoryVioletLight,
+                if (dark) CategoryRedDark else CategoryRedLight,
+                if (dark) CategoryMagentaDark else CategoryMagentaLight
+            )
+        }
+
+    val other: Color
+        @Composable get() = if (LocalIsDarkTheme.current) CategoryOtherDark else CategoryOtherLight
 }
 
 /**

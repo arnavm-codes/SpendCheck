@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -35,14 +35,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.spendcheck.data.Transaction
 import com.example.spendcheck.data.TransactionType
+import com.example.spendcheck.ui.theme.CategoryColors
 import com.example.spendcheck.ui.theme.TransactionColors
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Summary/charts screen: shows spend vs income per month (last 6 months) as a bar chart,
- * plus a breakdown of total spend per counterparty (merchant/sender).
+ * Summary/charts screen: an overview of total earnings/expenses (in figures and as a
+ * percentage split), spend vs income per month (last 6 months) as a bar chart, a
+ * category-wise expense breakdown as a donut chart, and a breakdown of total spend per
+ * counterparty (merchant/sender).
  *
  * All aggregation happens locally on-device from the same Room data the list screen uses -
  * nothing here reaches out to the network.
@@ -50,11 +53,11 @@ import java.util.Locale
  * NOTE ON CHARTING LIBRARY: the original plan was to use Vico for this screen. Vico's
  * Cartesian-chart API changed multiple times across its 2.0.0 alpha releases, and pinning
  * this project to the wrong alpha's exact API would risk a build that doesn't compile with
- * no easy way to verify locally. Rather than guess, this screen instead uses a small,
- * dependency-free bar chart built directly with Compose's Canvas - it's simple enough to
+ * no easy way to verify locally. Rather than guess, this screen instead uses small,
+ * dependency-free charts built directly with Compose's Canvas - they're simple enough to
  * read/modify, and there's no external API to get subtly wrong. Vico (or another chart
  * library) can be dropped in later by adding the dependency back and replacing just the
- * body of [MonthlyBarChart].
+ * bodies of [MonthlyBarChart]/[CategoryDonutChart].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,14 +84,28 @@ fun ChartsScreen(viewModel: TransactionViewModel, onBack: () -> Unit) {
                 Text("Add some transactions to see charts here.")
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(16.dp)) {
-                Text("Monthly Income vs Spend", style = MaterialTheme.typography.titleMedium)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+            ) {
+                Text("Overview", style = MaterialTheme.typography.titleMedium)
+                Spacer()
+                OverviewSummary(transactions)
+                Spacer()
+                Text("Monthly Earnings vs Expenses", style = MaterialTheme.typography.titleMedium)
                 Spacer()
                 MonthlyBarChart(transactions)
                 Spacer()
                 LegendRow()
                 Spacer()
-                Text("Top Senders / Merchants (spend)", style = MaterialTheme.typography.titleMedium)
+                Text("Expense Breakdown by Category", style = MaterialTheme.typography.titleMedium)
+                Spacer()
+                CategoryBreakdown(transactions)
+                Spacer()
+                Text("Top Senders / Merchants (expenses)", style = MaterialTheme.typography.titleMedium)
                 Spacer()
                 TopCounterpartiesList(transactions)
             }
@@ -96,11 +113,72 @@ fun ChartsScreen(viewModel: TransactionViewModel, onBack: () -> Unit) {
     }
 }
 
+/**
+ * Total earnings, total expenses, net balance and what percentage of earnings were spent -
+ * the "figures and percentages" at-a-glance summary shown at the top of the charts screen.
+ */
+@Composable
+private fun OverviewSummary(transactions: List<Transaction>) {
+    val totalEarnings = remember(transactions) {
+        transactions.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+    }
+    val totalExpenses = remember(transactions) {
+        transactions.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+    }
+    val net = totalEarnings - totalExpenses
+    // What share of earnings has been spent, e.g. "72% of earnings spent".
+    val spentPercentOfEarnings = if (totalEarnings > 0) (totalExpenses / totalEarnings * 100) else 0.0
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                SummaryStat(
+                    label = "Earnings",
+                    value = formatCurrency(totalEarnings),
+                    color = TransactionColors.earning
+                )
+                SummaryStat(
+                    label = "Expenses",
+                    value = formatCurrency(totalExpenses),
+                    color = TransactionColors.expense
+                )
+            }
+            Spacer()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                SummaryStat(
+                    label = "Net",
+                    value = (if (net >= 0) "+" else "") + formatCurrency(net),
+                    color = if (net >= 0) TransactionColors.earning else TransactionColors.expense
+                )
+                SummaryStat(
+                    label = "% of earnings spent",
+                    value = "%.1f%%".format(spentPercentOfEarnings),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryStat(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
 @Composable
 private fun Spacer() = androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
 
-/** Groups transactions by "yyyy-MM" and sums credit/debit totals per month. */
-private data class MonthTotals(val label: String, val credit: Double, val debit: Double)
+/** Groups transactions by "yyyy-MM" and sums earning/expense totals per month. */
+private data class MonthTotals(val label: String, val earning: Double, val expense: Double)
 
 private fun monthlyTotals(transactions: List<Transaction>): List<MonthTotals> {
     val monthFormat = SimpleDateFormat("yyyy-MM", Locale.getDefault())
@@ -116,28 +194,28 @@ private fun monthlyTotals(transactions: List<Transaction>): List<MonthTotals> {
             val date = monthFormat.parse(key)
             MonthTotals(
                 label = if (date != null) labelFormat.format(date) else key,
-                credit = txns.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount },
-                debit = txns.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+                earning = txns.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount },
+                expense = txns.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
             )
         }
 }
 
 /**
- * A minimal grouped bar chart: one green (credit) + one red (debit) bar per month,
+ * A minimal grouped bar chart: one green (earning) + one red (expense) bar per month,
  * drawn directly with Canvas. Heights are scaled relative to the largest single value
  * across all months so bars are comparable at a glance.
  */
 @Composable
 private fun MonthlyBarChart(transactions: List<Transaction>) {
     val totals = remember(transactions) { monthlyTotals(transactions) }
-    val creditColor = TransactionColors.credit
-    val debitColor = TransactionColors.debit
+    val earningColor = TransactionColors.earning
+    val expenseColor = TransactionColors.expense
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall
 
     val maxValue = remember(totals) {
-        totals.maxOfOrNull { maxOf(it.credit, it.debit) }?.coerceAtLeast(1.0) ?: 1.0
+        totals.maxOfOrNull { maxOf(it.earning, it.expense) }?.coerceAtLeast(1.0) ?: 1.0
     }
 
     Canvas(modifier = Modifier.fillMaxWidth().height(220.dp)) {
@@ -151,21 +229,21 @@ private fun MonthlyBarChart(transactions: List<Transaction>) {
 
         totals.forEachIndexed { index, month ->
             val groupStartX = index * groupWidth
-            val creditBarHeight = (month.credit / maxValue * chartHeight).toFloat()
-            val debitBarHeight = (month.debit / maxValue * chartHeight).toFloat()
+            val earningBarHeight = (month.earning / maxValue * chartHeight).toFloat()
+            val expenseBarHeight = (month.expense / maxValue * chartHeight).toFloat()
 
-            val creditX = groupStartX + groupWidth / 2f - barWidth - gapBetweenBars / 2f
-            val debitX = groupStartX + groupWidth / 2f + gapBetweenBars / 2f
+            val earningX = groupStartX + groupWidth / 2f - barWidth - gapBetweenBars / 2f
+            val expenseX = groupStartX + groupWidth / 2f + gapBetweenBars / 2f
 
             drawRect(
-                color = creditColor,
-                topLeft = Offset(creditX, chartHeight - creditBarHeight),
-                size = Size(barWidth, creditBarHeight)
+                color = earningColor,
+                topLeft = Offset(earningX, chartHeight - earningBarHeight),
+                size = Size(barWidth, earningBarHeight)
             )
             drawRect(
-                color = debitColor,
-                topLeft = Offset(debitX, chartHeight - debitBarHeight),
-                size = Size(barWidth, debitBarHeight)
+                color = expenseColor,
+                topLeft = Offset(expenseX, chartHeight - expenseBarHeight),
+                size = Size(barWidth, expenseBarHeight)
             )
 
             val labelResult = textMeasurer.measure(month.label, style = labelStyle)
@@ -192,8 +270,8 @@ private fun MonthlyBarChart(transactions: List<Transaction>) {
 @Composable
 private fun LegendRow() {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        LegendItem(color = TransactionColors.credit, label = "Credit (received)")
-        LegendItem(color = TransactionColors.debit, label = "Debit (spent)")
+        LegendItem(color = TransactionColors.earning, label = "Earning (received)")
+        LegendItem(color = TransactionColors.expense, label = "Expense (spent)")
     }
 }
 
@@ -230,8 +308,13 @@ private fun TopCounterpartiesList(transactions: List<Transaction>) {
             .take(10)
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(totals) { (name, total) ->
+    // A plain Column (not LazyColumn) - this whole screen is already inside a
+    // verticalScroll Column, and nesting an independently-scrollable LazyColumn inside
+    // another vertically-scrolling container crashes with "vertically scrollable component
+    // was measured with infinite height constraints". The row count here is capped at 10
+    // anyway, so lazy layout buys nothing.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        totals.forEach { (name, total) ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -241,8 +324,111 @@ private fun TopCounterpartiesList(transactions: List<Transaction>) {
                     Text(
                         formatCurrency(total),
                         fontWeight = FontWeight.Bold,
-                        color = TransactionColors.debit
+                        color = TransactionColors.expense
                     )
+                }
+            }
+        }
+    }
+}
+
+/** A slice of the category-wise expense donut, with its share as a percentage. */
+private data class CategorySlice(val label: String, val total: Double, val percent: Double)
+
+private fun categoryBreakdown(transactions: List<Transaction>): List<CategorySlice> {
+    val expenses = transactions.filter { it.type == TransactionType.DEBIT }
+    val grandTotal = expenses.sumOf { it.amount }
+    if (grandTotal <= 0.0) return emptyList()
+
+    val byCategory = expenses
+        .groupBy { it.category?.ifBlank { null } ?: "Uncategorized" }
+        .mapValues { (_, txns) -> txns.sumOf { it.amount } }
+        .entries
+        .sortedByDescending { it.value }
+
+    // Keep the categorical palette's 7 fixed slots distinct; anything past that folds
+    // into a single "Other" slice rather than generating a new, unplaced hue.
+    val topSlots = byCategory.take(7)
+    val rest = byCategory.drop(7).sumOf { it.value }
+
+    val slices = topSlots.map { (name, total) ->
+        CategorySlice(label = name, total = total, percent = total / grandTotal * 100)
+    }
+    return if (rest > 0.0) {
+        slices + CategorySlice(label = "Other", total = rest, percent = rest / grandTotal * 100)
+    } else {
+        slices
+    }
+}
+
+/**
+ * Category-wise expense breakdown: a donut chart (Canvas, drawn as stroked arcs) plus a
+ * legend that direct-labels each slice with its figure AND percentage - since several of
+ * the categorical palette's slots read under 3:1 contrast on a light surface, the direct
+ * labels (not color alone) are what makes each slice identifiable.
+ */
+@Composable
+private fun CategoryBreakdown(transactions: List<Transaction>) {
+    val slices = remember(transactions) { categoryBreakdown(transactions) }
+
+    if (slices.isEmpty()) {
+        Text(
+            "No expenses recorded yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+
+    val palette = CategoryColors.slots
+    val otherColor = CategoryColors.other
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val sliceColors = slices.mapIndexed { index, slice ->
+        if (slice.label == "Other") otherColor else palette[index % palette.size]
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(modifier = Modifier.size(140.dp)) {
+            val strokeWidth = size.minDimension * 0.28f
+            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+            var startAngle = -90f
+
+            slices.forEachIndexed { index, slice ->
+                val sweep = (slice.percent / 100 * 360).toFloat()
+                drawArc(
+                    color = sliceColors[index],
+                    startAngle = startAngle,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
+                )
+                startAngle += sweep
+            }
+
+            // A thin gap ring between the donut and its hole keeps adjacent slices from
+            // visually bleeding into each other at the center.
+            drawCircle(color = trackColor, radius = strokeWidth * 0.14f)
+        }
+
+        Spacer()
+
+        Column(modifier = Modifier.padding(start = 4.dp)) {
+            slices.forEachIndexed { index, slice ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(modifier = Modifier.size(10.dp)) {
+                        drawRect(color = sliceColors[index], size = this.size)
+                    }
+                    Column(modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)) {
+                        Text(slice.label, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "${formatCurrency(slice.total)}  (${"%.1f".format(slice.percent)}%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

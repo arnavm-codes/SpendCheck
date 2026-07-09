@@ -1,16 +1,23 @@
 package com.example.spendcheck.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
@@ -24,11 +31,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,12 +50,18 @@ import com.example.spendcheck.ui.theme.TransactionColors
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * The main/home screen: a scrollable, color-coded list of every transaction, newest first.
- * Green = credit (money in), Red = debit (money out) - per the app's core requirement.
+ * The main/home screen - a dashboard with a headline, a "money left this month" summary
+ * card, and a color-coded, date-grouped list of transactions below it.
+ * Green = earning (money in), Red = expense (money out) - per the app's core requirement.
+ *
+ * Only "Today" and "Yesterday" date groups are shown for now (older transactions are still
+ * in the database and show up once "View All" is expanded within those two groups - grouping
+ * by earlier dates, e.g. "This Week"/"Earlier", is a follow-up).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,10 +77,20 @@ fun TransactionListScreen(
     // manual edit, etc.) - no manual refresh logic needed anywhere.
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
 
+    // Collapsed by default: only a non-scrolling preview of today/yesterday is shown.
+    // "View All" swaps the list portion for a scrollable LazyColumn of the same groups.
+    var isExpanded by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("SpendCheck") },
+                title = {
+                    Text(
+                        text = "SpendCheck Dashboard",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 actions = {
                     IconButton(onClick = onChartsClick) {
                         Icon(Icons.Default.BarChart, contentDescription = "Charts")
@@ -74,7 +102,9 @@ fun TransactionListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddClick) {
+            // A full CircleShape FAB - the classic Material "round action button" look
+            // (Material3's default FAB shape is a rounded square, not a true circle).
+            FloatingActionButton(onClick = onAddClick, shape = CircleShape) {
                 Icon(Icons.Default.Add, contentDescription = "Add transaction")
             }
         }
@@ -82,25 +112,158 @@ fun TransactionListScreen(
         if (transactions.isEmpty()) {
             EmptyState(modifier = Modifier.padding(innerPadding))
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 80.dp,
-                    start = 12.dp,
-                    end = 12.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(transactions, key = { it.id }) { transaction ->
-                    TransactionRow(
-                        transaction = transaction,
-                        onClick = { onTransactionClick(transaction.id) }
-                    )
+            val groups = remember(transactions) { groupByRecentDay(transactions) }
+
+            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                DashboardHeader(transactions = transactions)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { isExpanded = !isExpanded }) {
+                        Text(if (isExpanded) "Show Less" else "View All")
+                    }
+                }
+
+                if (isExpanded) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 8.dp,
+                            bottom = 88.dp,
+                            start = 12.dp,
+                            end = 12.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        groups.forEach { (label, txns) ->
+                            item(key = label) { DateSectionHeader(label) }
+                            items(txns, key = { it.id }) { transaction ->
+                                TransactionRow(
+                                    transaction = transaction,
+                                    onClick = { onTransactionClick(transaction.id) }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Spacer(Modifier.height(4.dp))
+                        groups.forEach { (label, txns) ->
+                            DateSectionHeader(label)
+                            txns.forEach { transaction ->
+                                TransactionRow(
+                                    transaction = transaction,
+                                    onClick = { onTransactionClick(transaction.id) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(80.dp))
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DashboardHeader(transactions: List<Transaction>) {
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        MonthlyLeftCard(transactions)
+    }
+}
+
+/** A black, rounded "money left this month" summary card - earnings minus expenses for the current calendar month. */
+@Composable
+private fun MonthlyLeftCard(transactions: List<Transaction>) {
+    val monthlyLeft = remember(transactions) {
+        val thisMonthTxns = transactions.filter { isInCurrentMonth(it.timestampMillis) }
+        val earnings = thisMonthTxns.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+        val expenses = thisMonthTxns.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+        earnings - expenses
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Black)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                text = "Money left this month",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.7f)
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formatCurrency(monthlyLeft),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "INR",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateSectionHeader(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+}
+
+/**
+ * Splits [transactions] (already sorted newest-first) into "Today"/"Yesterday" groups,
+ * dropping anything older. Grouping by earlier date ranges (e.g. "This Week", "Earlier")
+ * is intentionally left out for now - see the [TransactionListScreen] doc comment.
+ */
+private fun groupByRecentDay(transactions: List<Transaction>): List<Pair<String, List<Transaction>>> {
+    val today = transactions.filter { isSameDay(it.timestampMillis, System.currentTimeMillis()) }
+    val yesterdayMillis = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+    val yesterday = transactions.filter { isSameDay(it.timestampMillis, yesterdayMillis) }
+
+    return buildList {
+        if (today.isNotEmpty()) add("Today" to today)
+        if (yesterday.isNotEmpty()) add("Yesterday" to yesterday)
+    }
+}
+
+private fun isSameDay(millisA: Long, millisB: Long): Boolean {
+    val calA = Calendar.getInstance().apply { timeInMillis = millisA }
+    val calB = Calendar.getInstance().apply { timeInMillis = millisB }
+    return calA.get(Calendar.YEAR) == calB.get(Calendar.YEAR) &&
+        calA.get(Calendar.DAY_OF_YEAR) == calB.get(Calendar.DAY_OF_YEAR)
+}
+
+private fun isInCurrentMonth(millis: Long): Boolean {
+    val cal = Calendar.getInstance().apply { timeInMillis = millis }
+    val now = Calendar.getInstance()
+    return cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+        cal.get(Calendar.MONTH) == now.get(Calendar.MONTH)
 }
 
 @Composable
@@ -122,8 +285,8 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TransactionRow(transaction: Transaction, onClick: () -> Unit) {
-    val isCredit = transaction.type == TransactionType.CREDIT
-    val amountColor = if (isCredit) TransactionColors.credit else TransactionColors.debit
+    val isEarning = transaction.type == TransactionType.CREDIT
+    val amountColor = if (isEarning) TransactionColors.earning else TransactionColors.expense
 
     Card(
         modifier = Modifier
@@ -150,7 +313,7 @@ private fun TransactionRow(transaction: Transaction, onClick: () -> Unit) {
                 )
             }
             Text(
-                text = (if (isCredit) "+ " else "- ") + formatCurrency(transaction.amount),
+                text = (if (isEarning) "+ " else "- ") + formatCurrency(transaction.amount),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = amountColor

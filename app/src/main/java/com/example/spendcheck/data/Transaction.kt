@@ -4,13 +4,18 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * TransactionType distinguishes money coming IN (credit) from money going OUT (debit).
- * Using an enum (instead of e.g. a raw Boolean or String) makes the code self-documenting
- * and lets Room store it safely as text in the database.
+ * TransactionType distinguishes money coming IN (an "earning") from money going OUT
+ * (an "expense"). Using an enum (instead of e.g. a raw Boolean or String) makes the code
+ * self-documenting and lets Room store it safely as text in the database.
+ *
+ * NOTE: the enum constants themselves are kept as CREDIT/DEBIT even though the UI now
+ * labels these "Earnings"/"Expenses" - Room persists enums by [name], so renaming these
+ * constants would make every existing stored row unreadable (valueOf() would throw) with
+ * no migration in place. Only the user-facing strings changed; see [TransactionColors].
  */
 enum class TransactionType {
-    CREDIT, // money received
-    DEBIT   // money spent
+    CREDIT, // an earning: money received
+    DEBIT   // an expense: money spent
 }
 
 /**

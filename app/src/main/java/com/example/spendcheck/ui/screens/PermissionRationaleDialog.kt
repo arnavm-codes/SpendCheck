@@ -22,7 +22,7 @@ fun PermissionRationaleDialog(
         text = {
             Text(
                 "SpendCheck reads your SMS messages to automatically detect bank/UPI " +
-                    "transactions (debits and credits) and turn them into a spending log.\n\n" +
+                    "transactions (expenses and earnings) and turn them into a spending log.\n\n" +
                     "Everything happens entirely on this device: no message content or " +
                     "transaction data ever leaves your phone, is uploaded anywhere, or is " +
                     "shared with any third party. You can also add/edit transactions " +
