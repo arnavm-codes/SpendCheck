@@ -1,18 +1,31 @@
 package com.example.spendcheck.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,20 +40,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.spendcheck.data.Transaction
 import com.example.spendcheck.data.TransactionType
+import com.example.spendcheck.ui.theme.TransactionColors
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
+import java.text.NumberFormat
+import java.util.Locale
+
+private val EXPENSE_CATEGORIES = listOf(
+    "Food", "Shopping", "Bills", "Travel", "Rent", "Entertainment", "Health", "Other"
+)
+
+private val EARNING_CATEGORIES = listOf(
+    "Salary", "Relatives", "Side Hustle", "Gift", "Refund", "Interest", "Other"
+)
 
 /**
  * A single screen used for BOTH adding a brand new transaction and editing an existing
  * one. [transactionId] is null when adding; when non-null we load that transaction from
  * the ViewModel and pre-fill the form.
  *
- * This screen exists because automated SMS parsing will never catch everything (cash
- * transactions, unusual SMS wording, etc.) - the user needs a reliable manual fallback.
+ * The amount is entered with a big on-screen number pad (whole rupees only - no decimal
+ * key) rather than the system keyboard, so this is quicker to use one-handed than typing
+ * digits through a regular text field. This screen exists because automated SMS parsing
+ * will never catch everything (cash transactions, unusual SMS wording, etc.) - the user
+ * needs a reliable manual fallback.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,7 +80,8 @@ fun AddEditTransactionScreen(
 ) {
     var existingTransaction by remember { mutableStateOf<Transaction?>(null) }
 
-    var amountText by remember { mutableStateOf("") }
+    // Digits only (no decimal point) - see the doc comment above for why.
+    var amountDigits by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(TransactionType.DEBIT) }
     var counterparty by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
@@ -64,7 +94,7 @@ fun AddEditTransactionScreen(
             val loaded = viewModel.getTransactionById(transactionId)
             existingTransaction = loaded
             if (loaded != null) {
-                amountText = loaded.amount.toString()
+                amountDigits = loaded.amount.toLong().toString()
                 type = loaded.type
                 counterparty = loaded.counterparty
                 category = loaded.category ?: ""
@@ -75,11 +105,12 @@ fun AddEditTransactionScreen(
     }
 
     val isEditing = transactionId != null
+    val amount = amountDigits.toLongOrNull()?.toDouble()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isEditing) "Edit Transaction" else "Add Transaction") },
+                title = { Text(if (isEditing) "Edit Transaction" else "Add Amount") },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -102,22 +133,61 @@ fun AddEditTransactionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
         ) {
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it },
-                label = { Text("Amount (Rs.)") },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth()
+            Spacer(Modifier.height(8.dp))
+
+            TransactionTypeSelector(
+                selected = type,
+                onSelect = { newType ->
+                    // The quick-pick category list is different per type (e.g. "Salary"
+                    // makes sense for an earning, not an expense) - clear any selection
+                    // made under the previous type so it's never silently kept as a
+                    // mismatched category.
+                    if (newType != type) category = ""
+                    type = newType
+                }
             )
 
-            Spacer()
+            Spacer(Modifier.height(20.dp))
 
-            TransactionTypeSelector(selected = type, onSelect = { type = it })
+            Text(
+                "Amount",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = "₹ " + formatAmountDigits(amountDigits),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (type == TransactionType.CREDIT) TransactionColors.earning else TransactionColors.expense
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "INR",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
 
-            Spacer()
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+
+            CategoryPicker(
+                category = category,
+                options = if (type == TransactionType.CREDIT) EARNING_CATEGORIES else EXPENSE_CATEGORIES,
+                onCategorySelected = { category = it }
+            )
+
+            Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = counterparty,
@@ -126,40 +196,43 @@ fun AddEditTransactionScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer()
-
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("Category (optional)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer()
+            Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Note (optional)") },
+                label = { Text("Description (optional)") },
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer()
+            Spacer(Modifier.height(12.dp))
 
             Text(
                 text = "Date: ${formatDate(timestampMillis)}",
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer()
+            Spacer(Modifier.height(24.dp))
 
-            Button(
-                onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: return@Button
+            NumberPad(
+                onDigit = { digit ->
+                    // Cap at 9 digits (~999,999,999) so the display never overflows the row.
+                    if (amountDigits.length < 9) {
+                        amountDigits = if (amountDigits == "0" || amountDigits.isEmpty()) {
+                            digit.toString()
+                        } else {
+                            amountDigits + digit
+                        }
+                    }
+                },
+                onBackspace = { amountDigits = amountDigits.dropLast(1) },
+                onConfirm = {
+                    val finalAmount = amount ?: return@NumberPad
                     if (isEditing && existingTransaction != null) {
                         viewModel.updateTransaction(
                             existingTransaction!!.copy(
-                                amount = amount,
+                                amount = finalAmount,
                                 type = type,
                                 counterparty = counterparty.ifBlank { "Unknown" },
                                 category = category.ifBlank { null },
@@ -169,7 +242,7 @@ fun AddEditTransactionScreen(
                         )
                     } else {
                         viewModel.addTransaction(
-                            amount = amount,
+                            amount = finalAmount,
                             type = type,
                             counterparty = counterparty.ifBlank { "Unknown" },
                             category = category.ifBlank { null },
@@ -179,35 +252,174 @@ fun AddEditTransactionScreen(
                     }
                     onDone()
                 },
-                enabled = amountText.toDoubleOrNull() != null,
-                modifier = Modifier.fillMaxWidth()
+                confirmEnabled = amount != null && amount > 0
+            )
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+private fun formatAmountDigits(digits: String): String {
+    val value = digits.toLongOrNull() ?: 0L
+    return NumberFormat.getIntegerInstance(Locale("en", "IN")).format(value)
+}
+
+/** A simple two-button toggle for choosing Expense vs Earning. */
+@Composable
+private fun TransactionTypeSelector(selected: TransactionType, onSelect: (TransactionType) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val expenseSelected = selected == TransactionType.DEBIT
+        OutlinedButton(
+            onClick = { onSelect(TransactionType.DEBIT) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(if (expenseSelected) "● Expense (Spent)" else "Expense (Spent)")
+        }
+        OutlinedButton(
+            onClick = { onSelect(TransactionType.CREDIT) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(if (!expenseSelected) "● Earning (Received)" else "Earning (Received)")
+        }
+    }
+}
+
+/**
+ * A tappable "Category" row that expands a dropdown of common categories - picking
+ * "Other" reveals a free-text field underneath for anything not in the quick list.
+ */
+@Composable
+private fun CategoryPicker(category: String, options: List<String>, onCategorySelected: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var showCustomField by remember(options) { mutableStateOf(category.isNotBlank() && category !in options) }
+
+    Column {
+        Text(
+            "Category",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (isEditing) "Save Changes" else "Add Transaction")
+                Text(
+                    text = category.ifBlank { "Select category" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Icon(Icons.Default.ExpandMore, contentDescription = "Choose category")
             }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            expanded = false
+                            showCustomField = option == "Other"
+                            onCategorySelected(if (option == "Other") "" else option)
+                        }
+                    )
+                }
+            }
+        }
+        if (showCustomField) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = category,
+                onValueChange = onCategorySelected,
+                label = { Text("Custom category") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** A large, thumb-friendly on-screen number pad: digits 1-9/0, backspace, and confirm. */
+@Composable
+private fun NumberPad(
+    onDigit: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onConfirm: () -> Unit,
+    confirmEnabled: Boolean
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        listOf("123", "456", "789").forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                row.forEach { digit ->
+                    DigitKey(label = digit.toString(), onClick = { onDigit(digit) })
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconKey(onClick = onBackspace) {
+                Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace")
+            }
+            DigitKey(label = "0", onClick = { onDigit('0') })
+            ConfirmKey(enabled = confirmEnabled, onClick = onConfirm)
         }
     }
 }
 
 @Composable
-private fun Spacer() = androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+private fun DigitKey(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+    }
+}
 
-/** A simple two-button toggle for choosing Credit vs Debit. */
 @Composable
-private fun TransactionTypeSelector(selected: TransactionType, onSelect: (TransactionType) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        val debitSelected = selected == TransactionType.DEBIT
-        OutlinedButton(
-            onClick = { onSelect(TransactionType.DEBIT) },
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(if (debitSelected) "● Debit (Spent)" else "Debit (Spent)")
-        }
-        Spacer()
-        OutlinedButton(
-            onClick = { onSelect(TransactionType.CREDIT) },
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(if (!debitSelected) "● Credit (Received)" else "Credit (Received)")
-        }
+private fun IconKey(onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        icon()
+    }
+}
+
+@Composable
+private fun ConfirmKey(enabled: Boolean, onClick: () -> Unit) {
+    val backgroundColor = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val iconColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Default.Check, contentDescription = "Confirm", tint = iconColor)
     }
 }

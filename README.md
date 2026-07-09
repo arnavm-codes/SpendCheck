@@ -1,3 +1,4 @@
+                                                                     
 # SpendCheck
 
 A native Android prototype that passively reads transaction SMS (bank debits/credits, UPI

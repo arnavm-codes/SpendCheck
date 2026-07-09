@@ -62,7 +62,7 @@ object SmsPatternRules {
         SmsPatternRule(
             name = "Bank Account Debit",
             pattern = Regex(
-                """debited\s+with\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?(?:towards|at|for)\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\.|$)""",
+                """debited\s+with\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?(?:towards|at|for)\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|$)""",
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.DEBIT
@@ -72,7 +72,7 @@ object SmsPatternRules {
         SmsPatternRule(
             name = "Bank Account Credit",
             pattern = Regex(
-                """credited\s+with\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?(?:by|from)\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\.|$)""",
+                """credited\s+with\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?(?:by|from)\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|$)""",
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.CREDIT
@@ -82,7 +82,7 @@ object SmsPatternRules {
         SmsPatternRule(
             name = "UPI Sent",
             pattern = Regex(
-                """sent\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bto\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\s+upi|\.|$)""",
+                """sent\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bto\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\s+upi|$)""",
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.DEBIT
@@ -92,7 +92,7 @@ object SmsPatternRules {
         SmsPatternRule(
             name = "UPI Received",
             pattern = Regex(
-                """received\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bfrom\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\s+via|\.|$)""",
+                """received\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bfrom\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\s+via|$)""",
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.CREDIT
@@ -102,7 +102,7 @@ object SmsPatternRules {
         SmsPatternRule(
             name = "Credit Card Spend",
             pattern = Regex(
-                """spent\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bat\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|\.|$)""",
+                """spent\s+(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?).*?\bat\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\s+on\s|$)""",
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.DEBIT
