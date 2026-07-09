@@ -279,19 +279,19 @@ private fun LegendRow() {
 private fun LegendItem(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // Canvas must be given BOTH dimensions via .size() - drawRect() paints a fixed
-        // 12x12dp square regardless of the composable's actual layout size, so if the
-        // layout only reserves height (no width), the square renders with zero reserved
-        // space and visually overlaps whatever comes next in the Row. .size(12.dp) makes
-        // the reserved layout space match what's actually drawn.
-        Canvas(modifier = Modifier.size(12.dp)) {
-            // drawScope.size here is the Canvas's actual layout size (12x12dp in px),
-            // fixed by the .size(12.dp) modifier above.
+        // square regardless of the composable's actual layout size, so if the layout only
+        // reserves height (no width), the square renders with zero reserved space and
+        // visually overlaps whatever comes next in the Row. .size(16.dp) makes the
+        // reserved layout space match what's actually drawn.
+        Canvas(modifier = Modifier.size(16.dp)) {
+            // drawScope.size here is the Canvas's actual layout size (16x16dp in px),
+            // fixed by the .size(16.dp) modifier above.
             drawRect(color = color, size = this.size)
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(start = 6.dp)
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 8.dp)
         )
     }
 }
@@ -387,45 +387,51 @@ private fun CategoryBreakdown(transactions: List<Transaction>) {
         if (slice.label == "Other") otherColor else palette[index % palette.size]
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(modifier = Modifier.size(140.dp)) {
-            val strokeWidth = size.minDimension * 0.28f
-            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
-            var startAngle = -90f
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.size(220.dp)) {
+                val strokeWidth = size.minDimension * 0.28f
+                val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+                var startAngle = -90f
 
-            slices.forEachIndexed { index, slice ->
-                val sweep = (slice.percent / 100 * 360).toFloat()
-                drawArc(
-                    color = sliceColors[index],
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
-                )
-                startAngle += sweep
+                slices.forEachIndexed { index, slice ->
+                    val sweep = (slice.percent / 100 * 360).toFloat()
+                    drawArc(
+                        color = sliceColors[index],
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
+                    )
+                    startAngle += sweep
+                }
+
+                // A thin gap ring between the donut and its hole keeps adjacent slices from
+                // visually bleeding into each other at the center.
+                drawCircle(color = trackColor, radius = strokeWidth * 0.14f)
             }
-
-            // A thin gap ring between the donut and its hole keeps adjacent slices from
-            // visually bleeding into each other at the center.
-            drawCircle(color = trackColor, radius = strokeWidth * 0.14f)
         }
 
-        Spacer()
+        androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
 
-        Column(modifier = Modifier.padding(start = 4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             slices.forEachIndexed { index, slice ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(modifier = Modifier.size(10.dp)) {
+                    Canvas(modifier = Modifier.size(16.dp)) {
                         drawRect(color = sliceColors[index], size = this.size)
                     }
-                    Column(modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)) {
-                        Text(slice.label, style = MaterialTheme.typography.bodySmall)
+                    Column(modifier = Modifier.padding(start = 12.dp)) {
+                        Text(
+                            slice.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
                         Text(
                             "${formatCurrency(slice.total)}  (${"%.1f".format(slice.percent)}%)",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
