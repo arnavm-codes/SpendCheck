@@ -12,22 +12,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,12 +36,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.spendcheck.data.Transaction
 import com.example.spendcheck.data.TransactionType
+import com.example.spendcheck.ui.theme.AccentOrangeGradientEnd
+import com.example.spendcheck.ui.theme.AccentOrangeGradientStart
 import com.example.spendcheck.ui.theme.TransactionColors
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
 import java.text.NumberFormat
@@ -67,10 +67,7 @@ import java.util.Locale
 @Composable
 fun TransactionListScreen(
     viewModel: TransactionViewModel,
-    onAddClick: () -> Unit,
-    onTransactionClick: (Long) -> Unit,
-    onChartsClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onTransactionClick: (Long) -> Unit
 ) {
     // collectAsStateWithLifecycle observes the ViewModel's StateFlow and automatically
     // recomposes this screen whenever the transaction list changes (new SMS parsed,
@@ -90,23 +87,8 @@ fun TransactionListScreen(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                },
-                actions = {
-                    IconButton(onClick = onChartsClick) {
-                        Icon(Icons.Default.BarChart, contentDescription = "Charts")
-                    }
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
                 }
             )
-        },
-        floatingActionButton = {
-            // A full CircleShape FAB - the classic Material "round action button" look
-            // (Material3's default FAB shape is a rounded square, not a true circle).
-            FloatingActionButton(onClick = onAddClick, shape = CircleShape) {
-                Icon(Icons.Default.Add, contentDescription = "Add transaction")
-            }
         }
     ) { innerPadding ->
         if (transactions.isEmpty()) {
@@ -122,7 +104,12 @@ fun TransactionListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Transactions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     TextButton(onClick = { isExpanded = !isExpanded }) {
                         Text(if (isExpanded) "Show Less" else "View All")
                     }
@@ -133,7 +120,7 @@ fun TransactionListScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 8.dp,
-                            bottom = 88.dp,
+                            bottom = 16.dp,
                             start = 12.dp,
                             end = 12.dp
                         ),
@@ -150,6 +137,8 @@ fun TransactionListScreen(
                         }
                     }
                 } else {
+                    // Collapsed preview: only the 3 most recent transactions per section -
+                    // "View All" (isExpanded = true above) is what reveals the rest.
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -160,20 +149,23 @@ fun TransactionListScreen(
                         Spacer(Modifier.height(4.dp))
                         groups.forEach { (label, txns) ->
                             DateSectionHeader(label)
-                            txns.forEach { transaction ->
+                            txns.take(COLLAPSED_PREVIEW_COUNT).forEach { transaction ->
                                 TransactionRow(
                                     transaction = transaction,
                                     onClick = { onTransactionClick(transaction.id) }
                                 )
                             }
                         }
-                        Spacer(Modifier.height(80.dp))
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
         }
     }
 }
+
+/** How many transactions to show per date section when the list is collapsed. */
+private const val COLLAPSED_PREVIEW_COUNT = 3
 
 @Composable
 private fun DashboardHeader(transactions: List<Transaction>) {
@@ -182,7 +174,12 @@ private fun DashboardHeader(transactions: List<Transaction>) {
     }
 }
 
-/** A black, rounded "money left this month" summary card - earnings minus expenses for the current calendar month. */
+/**
+ * A rounded, orange-gradient "money left this month" summary card - earnings minus
+ * expenses for the current calendar month. The orange gradient is a fixed brand accent
+ * (see AccentOrangeGradientStart/End) rather than a themed color, so it looks the same in
+ * both light and dark mode - only the screen background around it changes.
+ */
 @Composable
 private fun MonthlyLeftCard(transactions: List<Transaction>) {
     val monthlyLeft = remember(transactions) {
@@ -192,14 +189,17 @@ private fun MonthlyLeftCard(transactions: List<Transaction>) {
         earnings - expenses
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Black)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(listOf(AccentOrangeGradientStart, AccentOrangeGradientEnd))
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
             Text(
-                text = "Money left this month",
+                text = "Funds left this month",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.7f)
             )
@@ -298,8 +298,24 @@ private fun TransactionRow(transaction: Transaction, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(transactionBadgeColor(transaction)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = transactionIcon(transaction),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transaction.counterparty,

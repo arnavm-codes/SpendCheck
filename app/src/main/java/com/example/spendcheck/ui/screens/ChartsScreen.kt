@@ -1,6 +1,8 @@
 package com.example.spendcheck.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +12,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,8 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,10 +49,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.spendcheck.data.Transaction
 import com.example.spendcheck.data.TransactionType
 import com.example.spendcheck.ui.theme.CategoryColors
+import com.example.spendcheck.ui.theme.NetBlue
 import com.example.spendcheck.ui.theme.TransactionColors
 import com.example.spendcheck.ui.viewmodel.TransactionViewModel
+import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.math.ceil
 
 /**
  * Summary/charts screen: an overview of total earnings/expenses (in figures and as a
@@ -129,48 +145,91 @@ private fun OverviewSummary(transactions: List<Transaction>) {
     // What share of earnings has been spent, e.g. "72% of earnings spent".
     val spentPercentOfEarnings = if (totalEarnings > 0) (totalExpenses / totalEarnings * 100) else 0.0
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryStat(
-                    label = "Earnings",
-                    value = formatCurrency(totalEarnings),
-                    color = TransactionColors.earning
-                )
-                SummaryStat(
-                    label = "Expenses",
-                    value = formatCurrency(totalExpenses),
-                    color = TransactionColors.expense
-                )
-            }
-            Spacer()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryStat(
-                    label = "Net",
-                    value = (if (net >= 0) "+" else "") + formatCurrency(net),
-                    color = if (net >= 0) TransactionColors.earning else TransactionColors.expense
-                )
-                SummaryStat(
-                    label = "% of earnings spent",
-                    value = "%.1f%%".format(spentPercentOfEarnings),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatCard(
+                modifier = Modifier.weight(1f),
+                label = "Earnings",
+                value = formatCurrency(totalEarnings),
+                icon = Icons.AutoMirrored.Filled.TrendingUp,
+                accentColor = TransactionColors.earning
+            )
+            StatCard(
+                modifier = Modifier.weight(1f),
+                label = "Expenses",
+                value = formatCurrency(totalExpenses),
+                icon = Icons.AutoMirrored.Filled.TrendingDown,
+                accentColor = TransactionColors.expense
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatCard(
+                modifier = Modifier.weight(1f),
+                label = "Net",
+                value = (if (net >= 0) "+" else "") + formatCurrency(net),
+                icon = Icons.Default.AccountBalanceWallet,
+                accentColor = NetBlue
+            )
+            StatCard(
+                modifier = Modifier.weight(1f),
+                label = "% of earnings spent",
+                value = "%.1f%%".format(spentPercentOfEarnings),
+                icon = Icons.Default.PieChart,
+                accentColor = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
 
+/**
+ * One tile of the 2x2 overview grid - a label, a circular icon badge, and a bold value,
+ * all tinted with [accentColor] against a subtly-tinted version of the same color as the
+ * card background (rather than a neutral surface), so each figure reads as its own
+ * highlight rather than four rows in one plain card.
+ */
 @Composable
-private fun SummaryStat(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
-    Column {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+private fun StatCard(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = accentColor.copy(alpha = 0.14f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                }
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -200,10 +259,21 @@ private fun monthlyTotals(transactions: List<Transaction>): List<MonthTotals> {
         }
 }
 
+/** ₹2,000 gridline spacing on the bar chart's y-axis (see [MonthlyBarChart]). */
+private const val Y_AXIS_STEP = 2000.0
+
+private val yAxisLabelFormat = DecimalFormat("#,###")
+
+/** Formats a y-axis gridline value, e.g. 4000.0 -> "₹4,000". */
+private fun formatAxisValue(value: Double): String = "₹" + yAxisLabelFormat.format(value)
+
 /**
  * A minimal grouped bar chart: one green (earning) + one red (expense) bar per month,
  * drawn directly with Canvas. Heights are scaled relative to the largest single value
- * across all months so bars are comparable at a glance.
+ * across all months so bars are comparable at a glance. A y-axis on the left marks every
+ * ₹2,000 with a gridline; if that would pack labels too close together to read (large
+ * totals produce a lot of ₹2,000 steps), only every Nth label is drawn while the gridlines
+ * themselves stay at the full ₹2,000 spacing.
  */
 @Composable
 private fun MonthlyBarChart(transactions: List<Transaction>) {
@@ -211,24 +281,64 @@ private fun MonthlyBarChart(transactions: List<Transaction>) {
     val earningColor = TransactionColors.earning
     val expenseColor = TransactionColors.expense
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val gridlineColor = axisColor.copy(alpha = 0.2f)
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall
 
-    val maxValue = remember(totals) {
+    val rawMaxValue = remember(totals) {
         totals.maxOfOrNull { maxOf(it.earning, it.expense) }?.coerceAtLeast(1.0) ?: 1.0
     }
+    // Round up to the next ₹2,000 step so the top gridline lands exactly on the axis max.
+    val maxValue = remember(rawMaxValue) { ceil(rawMaxValue / Y_AXIS_STEP) * Y_AXIS_STEP }
+    val stepCount = (maxValue / Y_AXIS_STEP).toInt().coerceAtLeast(1)
 
-    Canvas(modifier = Modifier.fillMaxWidth().height(220.dp)) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(240.dp)) {
         if (totals.isEmpty()) return@Canvas
 
         val labelReservedHeight = 32.dp.toPx()
+        val yAxisLabelResult = textMeasurer.measure(formatAxisValue(maxValue), style = labelStyle)
+        val yAxisWidth = yAxisLabelResult.size.width + 8.dp.toPx()
+
         val chartHeight = size.height - labelReservedHeight
-        val groupWidth = size.width / totals.size
+        val chartLeft = yAxisWidth
+        val chartWidth = size.width - yAxisWidth
+        val groupWidth = chartWidth / totals.size
         val barWidth = groupWidth * 0.3f
         val gapBetweenBars = groupWidth * 0.08f
 
+        // Skip labels (but not gridlines) when ₹2,000 steps would draw them closer together
+        // than one label's height - e.g. large totals with many steps in a fixed 240dp chart.
+        val minLabelGapPx = yAxisLabelResult.size.height * 1.6f
+        val stepPx = chartHeight / stepCount
+        val labelStride = ceil(minLabelGapPx / stepPx).toInt().coerceAtLeast(1)
+
+        // Gridlines are drawn at the same stride as labels - a gridline with no label to
+        // anchor it to is just visual noise, and at ₹2,000 steps a large total (e.g.
+        // ₹80,000+) would otherwise pack dozens of lines into a 240dp-tall chart.
+        for (step in 0..stepCount step labelStride) {
+            val value = step * Y_AXIS_STEP
+            val y = chartHeight - (value / maxValue * chartHeight).toFloat()
+
+            drawLine(
+                color = gridlineColor,
+                start = Offset(chartLeft, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            val labelResult = textMeasurer.measure(formatAxisValue(value), style = labelStyle)
+            drawText(
+                textLayoutResult = labelResult,
+                topLeft = Offset(
+                    chartLeft - labelResult.size.width - 8.dp.toPx(),
+                    (y - labelResult.size.height / 2f).coerceIn(0f, chartHeight - labelResult.size.height)
+                ),
+                color = axisColor
+            )
+        }
+
         totals.forEachIndexed { index, month ->
-            val groupStartX = index * groupWidth
+            val groupStartX = chartLeft + index * groupWidth
             val earningBarHeight = (month.earning / maxValue * chartHeight).toFloat()
             val expenseBarHeight = (month.expense / maxValue * chartHeight).toFloat()
 
@@ -260,7 +370,7 @@ private fun MonthlyBarChart(transactions: List<Transaction>) {
         // Baseline (x-axis) line.
         drawLine(
             color = axisColor,
-            start = Offset(0f, chartHeight),
+            start = Offset(chartLeft, chartHeight),
             end = Offset(size.width, chartHeight),
             strokeWidth = 1.dp.toPx()
         )
