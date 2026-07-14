@@ -25,9 +25,9 @@ object SmsBackfillScanner {
      * through [SmsParser], and inserts any recognized transactions into the database via
      * [repository].
      *
-     * [sinceMillis] is normally the app's install time (see MainActivity) - we deliberately
-     * don't import messages from before the app existed on the device, since those are
-     * outside the window the user is tracking.
+     * [sinceMillis] is normally the start of the calendar month the app was installed in
+     * (see MainActivity.installTimeMillis) - we deliberately don't import messages from
+     * before that month, since those are outside the window the user is tracking.
      *
      * Runs on Dispatchers.IO since it involves a ContentResolver query and DB writes -
      * callers should invoke this from a coroutine (it will not block the calling thread).

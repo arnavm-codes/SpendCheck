@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Shown once, the very first time the app runs, while [com.example.spendcheck.sms.SmsBackfillScanner]
- * reads the SMS inbox from the install date onwards. There's nothing to interact with here -
- * it's a blocking, full-screen state that disappears the moment the one-time scan finishes.
+ * reads the SMS inbox from the start of the install month onwards. There's nothing to interact
+ * with here - it's a blocking, full-screen state that disappears the moment the one-time scan finishes.
  */
 @Composable
 fun LoadingScreen() {
@@ -27,7 +27,7 @@ fun LoadingScreen() {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Fetching data today onwards...",
+                text = "Fetching this month's data...",
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface

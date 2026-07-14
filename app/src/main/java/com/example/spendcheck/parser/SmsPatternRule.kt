@@ -106,6 +106,19 @@ object SmsPatternRules {
                 RegexOption.IGNORE_CASE
             ),
             type = TransactionType.DEBIT
+        ),
+
+        // Example: "INR 649.00 spent using ICICI Bank Card XX2019 on 10-Jul-26 on NETFLIX.
+        // Avl Limit: INR 2,98,128.32." - note the amount comes BEFORE "spent" here, unlike
+        // the "Credit Card Spend" rule above, and the merchant follows a second "on" (the
+        // first "on" introduces the transaction date).
+        SmsPatternRule(
+            name = "Credit Card Spend (Amount First)",
+            pattern = Regex(
+                """(?:rs\.?|inr)\s?(?<amount>[\d,]+(?:\.\d{1,2})?)\s+spent\s+using\s+.*?card\s+\S+\s+on\s+\S+\s+on\s+(?<counterparty>[a-zA-Z0-9@._\-\s]+?)(?:\.|$)""",
+                RegexOption.IGNORE_CASE
+            ),
+            type = TransactionType.DEBIT
         )
     )
 }
